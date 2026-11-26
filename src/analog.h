@@ -1,0 +1,31 @@
+#pragma once
+
+#include <stdbool.h>
+#include <stdint.h>
+#include "esp_adc/adc_oneshot.h"
+
+// Eixo analogico (potenciometro) lido pelo ADC1.
+// Pinos validos no ESP32: 32, 33, 34, 35, 36, 39.
+typedef struct {
+    // --- configuracao ---
+    int     gpio;
+    bool    invert;
+    int     deadzone;       // em contagens do ADC (120 ~ 3%)
+    float   filter;         // 0..1: menor = mais suave e mais lento
+
+    // --- estado interno (nao mexer) ---
+    adc_channel_t channel;
+    int     center;
+    float   filtered;
+    bool    valid;
+} analog_axis_t;
+
+// Exemplo: static analog_axis_t ax = ANALOG_AXIS(35, false);
+#define ANALOG_AXIS(gpio_num, invert_axis) \
+    { .gpio = (gpio_num), .invert = (invert_axis), .deadzone = 120, .filter = 0.35f }
+
+// Configura o canal e calibra o centro (mantenha o analogico em repouso).
+void analog_axis_init(analog_axis_t *ax);
+
+// Retorna -32767..32767 com zona morta, escala por lado e filtro.
+int16_t analog_axis_read(analog_axis_t *ax);
