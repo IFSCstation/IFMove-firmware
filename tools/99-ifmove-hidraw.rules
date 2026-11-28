@@ -1,0 +1,6 @@
+# udev rule for IFMove hidraw access without sudo
+# Install: sudo cp 99-ifmove-hidraw.rules /etc/udev/rules.d/
+# Then: sudo udevadm control --reload && sudo udevadm trigger
+
+SUBSYSTEM=="hidraw", ATTRS{name}=="IFMove", MODE="0666", GROUP="plugdev"
+SUBSYSTEM=="hidraw", ATTRS{manufacturer}=="AuraFarmers", MODE="0666", GROUP="plugdev"

@@ -8,6 +8,7 @@
 //   inputs.*          <<< onde voce configura os inputs fisicos
 //   analog.*          leitura de eixos analogicos (ADC1)
 //   buttons.*         leitura de botoes por GPIO
+//   rgb_led.*         RGB LED driver (modular: PWM common-anode, WS2812, etc.)
 
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
@@ -16,6 +17,8 @@
 #include "config.h"
 #include "bt_hid.h"
 #include "inputs.h"
+#include "rgb_led.h"
+#include "rgb_led_pwm_common_anode.h"
 
 static const char *TAG = "IFMove";
 
@@ -38,6 +41,10 @@ static void report_task(void *arg)
 
 void app_main(void)
 {
+    // Register RGB LED driver (must be before bt_hid_init which may receive SET_REPORT)
+    rgb_led_register_driver(&rgb_led_driver_pwm_common_anode);
+    rgb_led_init();     // Run startup test pattern
+
     inputs_init();      // antes do BT: calibra os analogicos em repouso
     bt_hid_init();
 

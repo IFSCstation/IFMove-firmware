@@ -7,6 +7,8 @@ idf_component_register(
         "inputs.c"
         "analog.c"
         "buttons.c"
+        "rgb_led.c"
+        "rgb_led_pwm_common_anode.c"
     INCLUDE_DIRS "."
-    REQUIRES bt nvs_flash esp_adc esp_driver_gpio
+    REQUIRES bt nvs_flash esp_adc esp_driver_gpio driver
 )

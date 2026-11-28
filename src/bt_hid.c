@@ -4,6 +4,7 @@
 
 #include "config.h"
 #include "hid_descriptor.h"
+#include "rgb_led.h"
 
 #include "nvs_flash.h"
 #include "esp_log.h"
@@ -16,6 +17,22 @@
 static const char *TAG = "bt_hid";
 
 static volatile bool s_connected = false;
+
+// Forward declaration
+static void handle_output_report(uint8_t report_id, const uint8_t *data, uint16_t len);
+
+static void handle_output_report(uint8_t report_id, const uint8_t *data, uint16_t len)
+{
+    if (report_id == 2 && len >= 3 && data) {
+        uint8_t r = data[0];
+        uint8_t g = data[1];
+        uint8_t b = data[2];
+        rgb_led_set(r, g, b);
+        ESP_LOGI(TAG, "RGB LED set: R=%d G=%d B=%d", r, g, b);
+    } else {
+        ESP_LOGW(TAG, "Output report ignored (wrong id/len): id=%d len=%d", report_id, len);
+    }
+}
 
 static esp_hidd_app_param_t s_app_param = {
     .name = DEVICE_NAME,
@@ -84,6 +101,7 @@ static void hidd_cb(esp_hidd_cb_event_t event, esp_hidd_cb_param_t *param)
             s_connected = true;
             ESP_LOGI(TAG, ">>> CONECTOU");
             apply_tx_power(); // reaplica apos a conexao existir
+            rgb_led_set_connected(true);
         }
         break;
 
@@ -95,6 +113,7 @@ static void hidd_cb(esp_hidd_cb_event_t event, esp_hidd_cb_param_t *param)
             s_connected = false;
             ESP_LOGW(TAG, ">>> DESCONECTOU");
             esp_bt_gap_set_scan_mode(ESP_BT_CONNECTABLE, ESP_BT_GENERAL_DISCOVERABLE);
+            rgb_led_set_connected(false);
         }
         break;
 
@@ -112,6 +131,37 @@ static void hidd_cb(esp_hidd_cb_event_t event, esp_hidd_cb_param_t *param)
         gp_report_init(&r);
         esp_bt_hid_device_send_report(ESP_HIDD_REPORT_TYPE_INPUT, GP_REPORT_ID,
                                       sizeof(r), (uint8_t *)&r);
+        break;
+    }
+
+    case ESP_HIDD_SET_REPORT_EVT:
+    {
+        // Host enviou um Output Report via control channel (ex: RGB LED)
+        // param->set_report.report_type: ESP_HIDD_REPORT_TYPE_OUTPUT (1)
+        // param->set_report.report_id: nosso Report ID (2 para RGB)
+        // param->set_report.len: tamanho dos dados
+        // param->set_report.data: ponteiro para payload (R, G, B)
+        ESP_LOGI(TAG, "SET_REPORT received: type=%d id=%d len=%d",
+                 param->set_report.report_type,
+                 param->set_report.report_id,
+                 param->set_report.len);
+        if (param->set_report.len > 0) {
+            ESP_LOG_BUFFER_HEXDUMP(TAG, param->set_report.data, param->set_report.len, ESP_LOG_INFO);
+        }
+        handle_output_report(param->set_report.report_id, param->set_report.data, param->set_report.len);
+        break;
+    }
+
+    case ESP_HIDD_INTR_DATA_EVT:
+    {
+        // Host enviou dados no canal de interrupção (output report no interrupt channel)
+        // param->intr_data.report_id, param->intr_data.data, param->intr_data.len
+        ESP_LOGI(TAG, "INTR_DATA received: id=%d len=%d",
+                 param->intr_data.report_id, param->intr_data.len);
+        if (param->intr_data.len > 0) {
+            ESP_LOG_BUFFER_HEXDUMP(TAG, param->intr_data.data, param->intr_data.len, ESP_LOG_INFO);
+        }
+        handle_output_report(param->intr_data.report_id, param->intr_data.data, param->intr_data.len);
         break;
     }
 
