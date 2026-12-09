@@ -303,7 +303,9 @@ class MapperApp:
         self.cal_max = {0: 0, 1: 0}
 
         root.title("IFMove Button Mapper")
-        root.resizable(False, False)
+        root.resizable(True, True)
+        root.geometry("720x640")
+        root.minsize(700, 560)
 
         status = f"Conectado: {device.path}"
         if device_mac:
@@ -319,7 +321,7 @@ class MapperApp:
         tk.Label(header, text="Pull / polaridade", width=26, anchor="w").pack(side="left")
 
         body = tk.Frame(root)
-        body.grid(row=2, column=0, columnspan=4, sticky="we", padx=10, pady=4)
+        body.grid(row=2, column=0, columnspan=4, sticky="we", padx=10, pady=(6, 10))
 
         for pin in pins:
             row = tk.Frame(body)
@@ -361,7 +363,7 @@ class MapperApp:
         # Painel de calibracao analogica
         # ------------------------------------------------------------------
         cal_frame = tk.LabelFrame(root, text="Calibracao analogica (joystick)", padx=8, pady=6)
-        cal_frame.grid(row=3, column=0, columnspan=4, sticky="we", padx=10, pady=(6, 2))
+        cal_frame.grid(row=3, column=0, columnspan=4, sticky="we", padx=10, pady=(6, 10))
 
         tk.Label(cal_frame, text="Eixo", width=10, anchor="w").grid(row=0, column=0, padx=2)
         tk.Label(cal_frame, text="Valor bruto (0-4095)", width=22, anchor="w").grid(row=0, column=1, padx=2)
@@ -403,7 +405,7 @@ class MapperApp:
         self.last_mask = None
 
         actions = tk.Frame(root)
-        actions.grid(row=3, column=0, columnspan=4, sticky="we", padx=10, pady=(6, 2))
+        actions.grid(row=4, column=0, columnspan=4, sticky="we", padx=10, pady=(6, 10))
 
         tk.Button(actions, text="Aplicar todos", command=self.apply_all).pack(side="left")
         tk.Button(actions, text="Salvar no dispositivo", command=self.save_device).pack(
@@ -416,8 +418,13 @@ class MapperApp:
             side="left", padx=6
         )
 
-        self.log = tk.Text(root, height=8, width=62, state="disabled", bg="#f6f6f6")
-        self.log.grid(row=4, column=0, columnspan=4, sticky="we", padx=10, pady=(6, 10))
+        self.log = tk.Text(root, height=12, width=70, state="disabled", bg="#f6f6f6")
+        self.log.grid(row=5, column=0, columnspan=4, sticky="nsew", padx=10, pady=(6, 10))
+
+        # Faz a linha do log ocupar espaco extra vertical quando a janela for
+        # esticada.
+        root.grid_rowconfigure(5, weight=1)
+        root.grid_columnconfigure(0, weight=1)
 
         self.info("Pressione um botao para ver qual pino esta ativo.")
         self.info("Altere a saida e observe o controle no host.")
