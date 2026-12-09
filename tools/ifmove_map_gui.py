@@ -50,6 +50,9 @@ CMD_SAVE = 0x02
 CMD_RESET = 0x03
 CMD_SET_INDEX = 0x04
 CMD_SET_PULL = 0x05
+CMD_CAL_START = 0x10
+CMD_CAL_STOP = 0x11
+CMD_CAL_RESET = 0x12
 
 MAX_BUTTON = 15
 
@@ -87,15 +90,36 @@ def _hidocsoutput_request(size):
     return (3 << 30) | (ord("H") << 8) | 0x0B | (size << 16)
 
 
-def parse_buttons(report):
-    """Extrai a mascara de botoes de um input report do hidraw."""
-    if not report:
+def parse_report(report):
+    """Extrai botoes, hat e eixos de um input report do hidraw.
+
+    Retorna (buttons, hat, x, y) ou None se o report for invalido.
+    x, y sao int16 com sinal (valor processado ou bruto durante calibracao).
+    """
+    if not report or len(report) < 7:
         return None
-    if report[0] == 1 and len(report) >= 3:  # report ID seguido de 17 bytes
-        return report[1] | (report[2] << 8)
-    if len(report) >= 2:  # alguns stacks nao incluem o report ID
-        return report[0] | (report[1] << 8)
-    return None
+    if report[0] == 1:
+        offset = 1  # report ID no byte 0
+    else:
+        offset = 0  # stack nao inclui o report ID
+    if len(report) < offset + 7:
+        return None
+    buttons = report[offset] | (report[offset + 1] << 8)
+    hat = report[offset + 2]
+    x = report[offset + 3] | (report[offset + 4] << 8)
+    y = report[offset + 5] | (report[offset + 6] << 8)
+    # Converte para int16 com sinal
+    if x & 0x8000:
+        x -= 0x10000
+    if y & 0x8000:
+        y -= 0x10000
+    return buttons, hat, x, y
+
+
+def parse_buttons(report):
+    """Compatibilidade: retorna so a mascara de botoes."""
+    parsed = parse_report(report)
+    return parsed[0] if parsed else None
 
 
 def find_ifmove():
@@ -148,6 +172,15 @@ class HidDevice:
 
     def set_pull(self, gpio, mode):
         self.send(CMD_SET_PULL, gpio, mode)
+
+    def cal_start(self, axis):
+        self.send(CMD_CAL_START, axis, 0)
+
+    def cal_stop(self, axis):
+        self.send(CMD_CAL_STOP, axis, 0)
+
+    def cal_reset(self, axis):
+        self.send(CMD_CAL_RESET, axis, 0)
 
     def save(self):
         self.send(CMD_SAVE)
@@ -263,6 +296,12 @@ class MapperApp:
         }
         self.pulls = {pin: saved_pulls.get(pin, PULL_UP) for pin in pins}
 
+        # Estado de calibracao analogica
+        self.cal_active = {0: False, 1: False}  # 0=X, 1=Y
+        self.cal_raw = {0: 0, 1: 0}  # valor bruto atual (0..4095)
+        self.cal_min = {0: 4095, 1: 4095}
+        self.cal_max = {0: 0, 1: 0}
+
         root.title("IFMove Button Mapper")
         root.resizable(False, False)
 
@@ -317,6 +356,49 @@ class MapperApp:
                 "default_bg": "#dddddd",
                 "pressed": None,
             }
+
+        # ------------------------------------------------------------------
+        # Painel de calibracao analogica
+        # ------------------------------------------------------------------
+        cal_frame = tk.LabelFrame(root, text="Calibracao analogica (joystick)", padx=8, pady=6)
+        cal_frame.grid(row=3, column=0, columnspan=4, sticky="we", padx=10, pady=(6, 2))
+
+        tk.Label(cal_frame, text="Eixo", width=10, anchor="w").grid(row=0, column=0, padx=2)
+        tk.Label(cal_frame, text="Valor bruto (0-4095)", width=22, anchor="w").grid(row=0, column=1, padx=2)
+        tk.Label(cal_frame, text="Min", width=10, anchor="w").grid(row=0, column=2, padx=2)
+        tk.Label(cal_frame, text="Max", width=10, anchor="w").grid(row=0, column=3, padx=2)
+        tk.Label(cal_frame, text="Acao", width=20, anchor="w").grid(row=0, column=4, padx=2)
+
+        self.cal_labels = {}
+        for axis, name in ((0, "X"), (1, "Y")):
+            row = axis + 1
+            tk.Label(cal_frame, text=f"Eixo {name}", width=10, anchor="w").grid(row=row, column=0, padx=2, pady=2)
+
+            val_lbl = tk.Label(cal_frame, text="--", width=22, anchor="w", bg="#eeeeee", relief="sunken")
+            val_lbl.grid(row=row, column=1, padx=2, pady=2)
+            min_lbl = tk.Label(cal_frame, text="--", width=10, anchor="w", bg="#eeeeee", relief="sunken")
+            min_lbl.grid(row=row, column=2, padx=2, pady=2)
+            max_lbl = tk.Label(cal_frame, text="--", width=10, anchor="w", bg="#eeeeee", relief="sunken")
+            max_lbl.grid(row=row, column=3, padx=2, pady=2)
+
+            btn_frame = tk.Frame(cal_frame)
+            btn_frame.grid(row=row, column=4, padx=2, pady=2)
+            tk.Button(btn_frame, text="Iniciar", width=6,
+                      command=lambda a=axis: self.cal_start_axis(a)).pack(side="left", padx=1)
+            tk.Button(btn_frame, text="Parar", width=6,
+                      command=lambda a=axis: self.cal_stop_axis(a)).pack(side="left", padx=1)
+            tk.Button(btn_frame, text="Reset", width=6,
+                      command=lambda a=axis: self.cal_reset_axis(a)).pack(side="left", padx=1)
+
+            self.cal_labels[axis] = {"val": val_lbl, "min": min_lbl, "max": max_lbl}
+            self.update_cal_display(axis)
+
+        self.cal_status = tk.Label(cal_frame, text="Empurre o joystick em todas as direcoes durante a calibracao.",
+                                   anchor="w", fg="#666666")
+        self.cal_status.grid(row=3, column=0, columnspan=5, sticky="we", padx=2, pady=(4, 0))
+
+        tk.Button(cal_frame, text="Salvar calibracao (NVS)", command=self.save_cal,
+                  bg="#2e7d32", fg="white").grid(row=4, column=0, columnspan=5, pady=(6, 2))
 
         self.last_mask = None
 
@@ -414,6 +496,50 @@ class MapperApp:
         except OSError as exc:
             self.info(f"Falha ao restaurar: {exc}")
 
+    # ------------------------------------------------------------------
+    # Calibracao analogica
+    # ------------------------------------------------------------------
+    def cal_start_axis(self, axis):
+        try:
+            self.device.cal_start(axis)
+            self.cal_active[axis] = True
+            self.cal_min[axis] = 4095
+            self.cal_max[axis] = 0
+            name = "X" if axis == 0 else "Y"
+            self.info(f"Calibracao iniciada: eixo {name}. Mexa o joystick.")
+            self.cal_status.configure(text=f"Eixo {name}: mexa o joystick em todas as direcoes.")
+        except OSError as exc:
+            self.info(f"Falha ao iniciar calibracao eixo {axis}: {exc}")
+
+    def cal_stop_axis(self, axis):
+        try:
+            self.device.cal_stop(axis)
+            self.cal_active[axis] = False
+            name = "X" if axis == 0 else "Y"
+            self.info(f"Calibracao parada: eixo {name} (min={self.cal_min[axis]}, max={self.cal_max[axis]})")
+            self.cal_status.configure(text=f"Eixo {name} calibrado. Clique em Salvar para gravar no NVS.")
+        except OSError as exc:
+            self.info(f"Falha ao parar calibracao eixo {axis}: {exc}")
+
+    def cal_reset_axis(self, axis):
+        self.cal_min[axis] = 4095
+        self.cal_max[axis] = 0
+        self.cal_raw[axis] = 0
+        name = "X" if axis == 0 else "Y"
+        try:
+            self.device.cal_reset(axis)
+            self.info(f"Calibracao resetada: eixo {name}")
+        except OSError as exc:
+            self.info(f"Falha ao resetar calibracao eixo {axis}: {exc}")
+
+    def save_cal(self):
+        try:
+            self.device.save()
+            self.info("Calibracao gravada no NVS do dispositivo")
+            self.cal_status.configure(text="Calibracao salva no NVS (valera apos reboot).")
+        except OSError as exc:
+            self.info(f"Falha ao salvar calibracao: {exc}")
+
     def export_c(self):
         pull_const = {
             PULL_UP: "BTN_PULL_UP",
@@ -456,13 +582,37 @@ class MapperApp:
             data = None
 
         if data:
-            mask = parse_buttons(data)
-            # So mexe nos widgets quando o estado realmente muda.
-            if mask is not None and mask != self.last_mask:
-                self.last_mask = mask
-                self.update_indicators(mask)
+            parsed = parse_report(data)
+            if parsed:
+                buttons, hat, x, y = parsed
+
+                # So mexe nos widgets de botoes quando o estado realmente muda.
+                if buttons != self.last_mask:
+                    self.last_mask = buttons
+                    self.update_indicators(buttons)
+
+                # Atualiza valores brutos durante calibracao
+                for axis, val in ((0, x), (1, y)):
+                    if self.cal_active[axis]:
+                        self.cal_raw[axis] = val & 0xFFFF  # raw 0..4095
+                        if val < self.cal_min[axis]:
+                            self.cal_min[axis] = val
+                        if val > self.cal_max[axis]:
+                            self.cal_max[axis] = val
+                        self.update_cal_display(axis)
 
         self.root.after(10, self.poll_input)
+
+    def update_cal_display(self, axis):
+        lbls = self.cal_labels[axis]
+        raw = self.cal_raw[axis]
+        lbls["val"].configure(text=str(raw))
+        lbls["min"].configure(text=str(self.cal_min[axis]))
+        lbls["max"].configure(text=str(self.cal_max[axis]))
+        if self.cal_active[axis]:
+            lbls["val"].configure(bg="#fff3cd")  # amarelo claro enquanto calibrando
+        else:
+            lbls["val"].configure(bg="#eeeeee")
 
     def update_indicators(self, mask):
         for pin, row in self.rows.items():

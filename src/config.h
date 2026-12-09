@@ -39,10 +39,16 @@
 #define HID_BUTTON_CONFIG_REPORT_ID 2
 
 #define BTN_CFG_CMD_SET_GPIO   0x01  // arg1 = GPIO, arg2 = botao (1..15)
-#define BTN_CFG_CMD_SAVE       0x02  // grava o mapa atual no NVS
+#define BTN_CFG_CMD_SAVE       0x02  // grava o mapa (botoes + pulls) no NVS
 #define BTN_CFG_CMD_RESET      0x03  // volta ao mapa padrao do firmware
 #define BTN_CFG_CMD_SET_INDEX  0x04  // arg1 = indice da tabela, arg2 = botao
 #define BTN_CFG_CMD_SET_PULL   0x05  // arg1 = GPIO, arg2 = 0 up / 1 down / 2 flutua
+
+// Calibracao analogica (modo "empurre o joystick em todas as direcoes").
+// arg1 = eixo: 0 = X, 1 = Y, 2 = ambos.
+#define BTN_CFG_CMD_CAL_START  0x10  // inicia captura de min/max brutos
+#define BTN_CFG_CMD_CAL_STOP   0x11  // para captura, calcula centro e grava NVS
+#define BTN_CFG_CMD_CAL_RESET  0x12  // reseta min/max capturados
 
 // ---------------------------------------------------------------------------
 // LED durante atualizacao de firmware (OTA)

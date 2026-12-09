@@ -92,3 +92,33 @@ int16_t analog_axis_read(analog_axis_t *ax)
     if (ax->invert) v = -v;
     return (int16_t)(v * 32767.0f);
 }
+
+// Leitura bruta do ADC (0..4095), sem filtro nem ajuste de centro.
+int analog_axis_read_raw(analog_axis_t *ax)
+{
+    if (!ax->valid) {
+        return -1;
+    }
+    return read_avg(ax, READ_SAMPLES);
+}
+
+// Amostra N leituras brutas e define o centro (eixo em repouso).
+void analog_axis_calibrate_center(analog_axis_t *ax, int samples)
+{
+    if (!ax->valid || samples < 1) {
+        return;
+    }
+    ax->center = read_avg(ax, samples);
+    ax->filtered = (float)ax->center;
+    ESP_LOGI(TAG, "GPIO%d centro calibrado: %d (%d amostras)", ax->gpio, ax->center, samples);
+}
+
+// Ajusta a zona morta em contagens do ADC (120 ~ 3%).
+void analog_axis_set_deadzone(analog_axis_t *ax, int deadzone)
+{
+    if (!ax->valid || deadzone < 0 || deadzone > ADC_MAX / 2) {
+        return;
+    }
+    ax->deadzone = deadzone;
+    ESP_LOGI(TAG, "GPIO%d deadzone: %d", ax->gpio, ax->deadzone);
+}

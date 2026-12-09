@@ -70,6 +70,85 @@ static const uint8_t s_default_pulls[N_BUTTONS] = {BTN_PULL_UP, BTN_PULL_UP,
                                                    BTN_PULL_UP, BTN_PULL_UP};
 
 // ---------------------------------------------------------------------------
+// Calibracao analogica
+// ---------------------------------------------------------------------------
+// Modo calibracao: enquanto ativo, inputs_read() captura min/max brutos de cada
+// eixo e escreve o valor bruto (0..4095) nos campos X/Y do relatorio, para que
+// o PC possa acompanhar ao vivo.
+// Eixos: 0 = X (r->x, le VRY/GPIO34), 1 = Y (r->y, le VRX/GPIO35)
+static bool s_cal_active[2] = {false, false};
+static int s_cal_min[2] = {ANALOG_ADC_MAX, ANALOG_ADC_MAX};
+static int s_cal_max[2] = {0, 0};
+
+void inputs_cal_start(int axis)
+{
+    if (axis < 0 || axis > 1) {
+        return;
+    }
+    s_cal_active[axis] = true;
+    s_cal_min[axis] = ANALOG_ADC_MAX;
+    s_cal_max[axis] = 0;
+    ESP_LOGI(TAG, "Calibracao iniciada: eixo %d", axis);
+}
+
+void inputs_cal_stop(int axis)
+{
+    if (axis < 0 || axis > 1) {
+        return;
+    }
+    if (!s_cal_active[axis]) {
+        return;
+    }
+    s_cal_active[axis] = false;
+
+    int center = (s_cal_min[axis] + s_cal_max[axis]) / 2;
+    int deadzone = (s_cal_max[axis] - s_cal_min[axis]) / 20; // ~5% do range
+    if (deadzone < 20) {
+        deadzone = 20;
+    }
+    if (deadzone > 400) {
+        deadzone = 400;
+    }
+
+    analog_axis_t *ax = (axis == 0) ? &s_axis_y : &s_axis_x; // r->x le s_axis_y
+    analog_axis_calibrate_center(ax, 1);
+    ax->center = center;
+    analog_axis_set_deadzone(ax, deadzone);
+    ax->filtered = (float)ax->center;
+
+    ESP_LOGI(TAG, "Calibracao eixo %d: min=%d max=%d centro=%d deadzone=%d",
+             axis, s_cal_min[axis], s_cal_max[axis], center, deadzone);
+}
+
+void inputs_cal_reset(int axis)
+{
+    if (axis < 0 || axis > 1) {
+        return;
+    }
+    s_cal_min[axis] = ANALOG_ADC_MAX;
+    s_cal_max[axis] = 0;
+    ESP_LOGI(TAG, "Calibracao resetada: eixo %d", axis);
+}
+
+bool inputs_cal_is_active(int axis)
+{
+    return axis >= 0 && axis <= 1 && s_cal_active[axis];
+}
+
+void inputs_cal_get_minmax(int axis, int *min, int *max)
+{
+    if (axis < 0 || axis > 1) {
+        return;
+    }
+    if (min) {
+        *min = s_cal_min[axis];
+    }
+    if (max) {
+        *max = s_cal_max[axis];
+    }
+}
+
+// ---------------------------------------------------------------------------
 // Mapa persistido no NVS
 // ---------------------------------------------------------------------------
 #define BTN_MAP_NAMESPACE "ifmove_btn"
@@ -207,6 +286,18 @@ bool inputs_handle_config_report(const uint8_t *data, uint16_t len)
                                          : "flutuante");
         return true;
 
+    case BTN_CFG_CMD_CAL_START:
+        inputs_cal_start(arg1);
+        return true;
+
+    case BTN_CFG_CMD_CAL_STOP:
+        inputs_cal_stop(arg1);
+        return true;
+
+    case BTN_CFG_CMD_CAL_RESET:
+        inputs_cal_reset(arg1);
+        return true;
+
     case BTN_CFG_CMD_SAVE:
         inputs_save_mapping();
         return true;
@@ -274,8 +365,32 @@ void inputs_read(gamepad_report_t *r)
     gp_report_init(r); // tudo neutro; so preencha o que existir
 
     // Analogico esquerdo (X/Y trocados: VRX/GPIO35 vira Y, VRY/GPIO34 vira X)
-    r->x = analog_axis_read(&s_axis_y);
-    r->y = analog_axis_read(&s_axis_x);
+    // Durante calibracao, escreve o valor bruto (0..4095) no relatorio.
+    if (s_cal_active[0]) {
+        int raw = analog_axis_read_raw(&s_axis_y);
+        if (raw < s_cal_min[0]) {
+            s_cal_min[0] = raw;
+        }
+        if (raw > s_cal_max[0]) {
+            s_cal_max[0] = raw;
+        }
+        r->x = (int16_t)raw;
+    } else {
+        r->x = analog_axis_read(&s_axis_y);
+    }
+
+    if (s_cal_active[1]) {
+        int raw = analog_axis_read_raw(&s_axis_x);
+        if (raw < s_cal_min[1]) {
+            s_cal_min[1] = raw;
+        }
+        if (raw > s_cal_max[1]) {
+            s_cal_max[1] = raw;
+        }
+        r->y = (int16_t)raw;
+    } else {
+        r->y = analog_axis_read(&s_axis_x);
+    }
 
     // STUB: analogico direito
     // r->z  = analog_axis_read(&s_axis_z);

@@ -113,4 +113,23 @@ python3 tools/ifmove_map_gui.py --list
 python3 tools/ifmove_map_gui.py --set 14=1,25=2,27=3,26=4 --save
 python3 tools/ifmove_map_gui.py --set 14=1,25=2,27=3,26=4 --pull 14=0,25=0,27=0,26=0 --save
 python3 tools/ifmove_map_gui.py --reset --save
+
+## Calibracao analogica (joystick)
+
+Se os eixos nao ficarem centrais em repouso ou tiverem faixa desigual, use o
+modo de calibracao da GUI:
+
+1. Abra `python3 tools/ifmove_map_gui.py`.
+2. Na secao "Calibracao analogica", clique **Iniciar** no eixo X.
+3. Mexa o joystick em todas as direcoes (cima, baixo, esquerda, direita) para
+   capturar o min e o max brutos do ADC.
+4. Clique **Parar**. Repita para o eixo Y.
+5. Clique **Salvar calibracao (NVS)** para gravar centro e zona morta no
+   dispositivo (valem apos reboot).
+
+Durante a calibracao, a GUI mostra o valor bruto do ADC (0..4095) e o min/max
+capturado em tempo real.
+
+Por baixo dos panos, o firmware calcula `centro = (min + max) / 2` e uma zona
+morta de ~5% do range capturado, armazenando no NVS junto com o mapa de botoes.
 ```

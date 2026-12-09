@@ -32,3 +32,13 @@ bool inputs_handle_config_report(const uint8_t *data, uint16_t len);
 size_t inputs_button_count(void);
 int inputs_button_gpio_at(size_t index);
 int inputs_button_output_at(size_t index);
+
+// ---------------------------------------------------------------------------
+// Calibracao analogica
+// ---------------------------------------------------------------------------
+// Eixos: 0 = X, 1 = Y.
+void inputs_cal_start(int axis);
+void inputs_cal_stop(int axis);
+void inputs_cal_reset(int axis);
+bool inputs_cal_is_active(int axis);
+void inputs_cal_get_minmax(int axis, int *min, int *max);
