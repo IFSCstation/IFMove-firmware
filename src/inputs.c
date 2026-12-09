@@ -17,14 +17,20 @@
 #include "inputs.h"
 #include "analog.h"
 #include "buttons.h"
+#include "mpu6050.h"
+
+#include "esp_log.h"
+
+static const char *TAG = "inputs";
 
 // ---------------------------------------------------------------------------
 // CONFIGURACAO
 // ---------------------------------------------------------------------------
 
-// Analogicos (ANALOG_AXIS(gpio, invertido)) - pinos ADC1: 32, 33, 34, 35, 36, 39
-static analog_axis_t s_axis_x = ANALOG_AXIS(35, false);
-static analog_axis_t s_axis_y = ANALOG_AXIS(32, false);
+// Analogicos (ANALOG_AXIS(gpio, invertido)).
+// VRX e VRY do joystick usam pinos ADC1 (34 e 35).
+static analog_axis_t s_axis_x = ANALOG_AXIS(35, true); // VRX (invertido)
+static analog_axis_t s_axis_y = ANALOG_AXIS(34, true); // VRY (invertido)
 // static analog_axis_t s_axis_z  = ANALOG_AXIS(33, false);
 // static analog_axis_t s_axis_rz = ANALOG_AXIS(34, false);
 
@@ -42,9 +48,17 @@ static analog_axis_t s_axis_y = ANALOG_AXIS(32, false);
 
 static const button_cfg_t s_buttons[] = {
     {.gpio = GPIO_NUM_16, .button = 14, .active_low = true}, // exemplo
+    // Botoes A/B/X/Y: entrada com pull-up interno, pressionado = nivel baixo.
+    {.gpio = GPIO_NUM_14, .button = 1, .active_low = true}, // A
+    {.gpio = GPIO_NUM_25, .button = 2, .active_low = true}, // B
+    {.gpio = GPIO_NUM_27, .button = 3, .active_low = true}, // X
+    {.gpio = GPIO_NUM_26, .button = 4, .active_low = true}, // Y
     // { .gpio = GPIO_NUM_13, .button = 2, .active_low = true },
 };
 #define N_BUTTONS (sizeof(s_buttons) / sizeof(s_buttons[0]))
+
+// IMU (giroscopio) no barramento I2C.
+static bool s_mpu_ok = false;
 
 // ---------------------------------------------------------------------------
 // INICIALIZACAO (mantenha os analogicos em repouso ao ligar: calibram o centro)
@@ -57,6 +71,13 @@ void inputs_init(void)
     // analog_axis_init(&s_axis_rz);
 
     buttons_init(s_buttons, N_BUTTONS);
+
+    // IMU MPU6050 (acelerometro + giroscopio) no I2C.
+    s_mpu_ok = mpu6050_init();
+    if (!s_mpu_ok)
+    {
+        ESP_LOGW(TAG, "MPU6050 ausente; eixos de movimento ficarao em zero");
+    }
 
     // STUB: inicialize outros sensores aqui (I2C, SPI, IMU...)
 }
@@ -78,6 +99,18 @@ void inputs_read(gamepad_report_t *r)
 
     // Botoes da tabela s_buttons
     buttons_poll(s_buttons, N_BUTTONS, r);
+
+    // Movimento (giroscopio do MPU6050): Rx, Ry, Slider.
+    if (s_mpu_ok)
+    {
+        int16_t gx, gy, gz;
+        if (mpu6050_read_gyro(&gx, &gy, &gz))
+        {
+            r->gx = gx;
+            r->gy = gy;
+            r->gz = gz;
+        }
+    }
 
     // STUB: botao lido de outra fonte
     // gp_set_button(r, 3, meu_botao_pressionado());

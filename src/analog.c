@@ -12,13 +12,14 @@ static const char *TAG = "analog";
 #define READ_SAMPLES   8
 #define CAL_SAMPLES    64
 
-static adc_oneshot_unit_handle_t s_adc1 = NULL;
+static adc_oneshot_unit_handle_t s_adc[2] = {NULL};  // um handle por unidade SAR
 
 static int read_avg(const analog_axis_t *ax, int n)
 {
     int sum = 0, ok = 0, v = 0;
+    adc_oneshot_unit_handle_t unit = s_adc[ax->unit];
     for (int i = 0; i < n; i++) {
-        if (adc_oneshot_read(s_adc1, ax->channel, &v) == ESP_OK) {
+        if (adc_oneshot_read(unit, ax->channel, &v) == ESP_OK) {
             sum += v;
             ok++;
         }
@@ -32,15 +33,17 @@ void analog_axis_init(analog_axis_t *ax)
 
     adc_unit_t unit;
     adc_channel_t channel;
-    if (adc_oneshot_io_to_channel(ax->gpio, &unit, &channel) != ESP_OK || unit != ADC_UNIT_1) {
-        ESP_LOGE(TAG, "GPIO%d nao e um pino ADC1 valido (use 32-39)", ax->gpio);
+    if (adc_oneshot_io_to_channel(ax->gpio, &unit, &channel) != ESP_OK ||
+        (unit != ADC_UNIT_1 && unit != ADC_UNIT_2)) {
+        ESP_LOGE(TAG, "GPIO%d nao e um pino ADC valido", ax->gpio);
         return;
     }
+    ax->unit = unit;
     ax->channel = channel;
 
-    if (s_adc1 == NULL) {
-        adc_oneshot_unit_init_cfg_t unit_cfg = { .unit_id = ADC_UNIT_1 };
-        ESP_ERROR_CHECK(adc_oneshot_new_unit(&unit_cfg, &s_adc1));
+    if (s_adc[unit] == NULL) {
+        adc_oneshot_unit_init_cfg_t unit_cfg = { .unit_id = unit };
+        ESP_ERROR_CHECK(adc_oneshot_new_unit(&unit_cfg, &s_adc[unit]));
         vTaskDelay(pdMS_TO_TICKS(100));     // deixa a tensao estabilizar
     }
 
@@ -48,7 +51,12 @@ void analog_axis_init(analog_axis_t *ax)
         .atten    = ADC_ATTEN_DB_12,
         .bitwidth = ADC_BITWIDTH_12,
     };
-    ESP_ERROR_CHECK(adc_oneshot_config_channel(s_adc1, ax->channel, &ch_cfg));
+    ESP_ERROR_CHECK(adc_oneshot_config_channel(s_adc[unit], ax->channel, &ch_cfg));
+
+    // No ESP32 o ADC2 fica indisponivel se o Wi-Fi estiver ativo.
+    if (unit == ADC_UNIT_2) {
+        ESP_LOGW(TAG, "GPIO%d usa ADC2 (mantenha o Wi-Fi desligado)", ax->gpio);
+    }
 
     ax->center   = read_avg(ax, CAL_SAMPLES);
     ax->filtered = (float)ax->center;

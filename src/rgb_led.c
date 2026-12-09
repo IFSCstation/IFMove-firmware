@@ -40,7 +40,13 @@ void rgb_led_init(void)
 void rgb_led_set(uint8_t r, uint8_t g, uint8_t b)
 {
     if (!s_driver) {
-        ESP_LOGE(TAG, "No driver registered!");
+        // Sem driver registrado (ex.: pinos do LED usados como botoes).
+        // Avisa uma vez e ignora para nao inundar o log durante o OTA.
+        static bool warned = false;
+        if (!warned) {
+            ESP_LOGW(TAG, "Nenhum driver RGB registrado; rgb_led_set ignorado");
+            warned = true;
+        }
         return;
     }
     if (!s_initialized) {

@@ -4,8 +4,13 @@
 #include <stdint.h>
 #include "esp_adc/adc_oneshot.h"
 
-// Eixo analogico (potenciometro) lido pelo ADC1.
-// Pinos validos no ESP32: 32, 33, 34, 35, 36, 39.
+// Eixo analogico (potenciometro) lido pelo ADC.
+// Pinos validos no ESP32:
+//   ADC1: 32, 33, 34, 35, 36, 39
+//   ADC2: 0, 2, 4, 12, 13, 14, 15, 25, 26, 27
+// Atencao: no ESP32 o ADC2 nao funciona enquanto o Wi-Fi estiver ativo.
+// GPIO2 e GPIO15 sao pinos de strapping: o nivel no boot pode influenciar o
+// modo de inicializacao, entao verifique a fiacao do joystick.
 typedef struct {
     // --- configuracao ---
     int     gpio;
@@ -14,6 +19,7 @@ typedef struct {
     float   filter;         // 0..1: menor = mais suave e mais lento
 
     // --- estado interno (nao mexer) ---
+    adc_unit_t unit;
     adc_channel_t channel;
     int     center;
     float   filtered;

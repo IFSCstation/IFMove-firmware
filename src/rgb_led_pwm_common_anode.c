@@ -54,32 +54,39 @@ static TaskHandle_t s_anim_task = NULL;
 // -----------------------------------------------------------------------------
 static void configure_channel(int gpio, ledc_channel_t channel)
 {
-    ledc_channel_config_t ch_conf = {
-        .gpio_num   = gpio,
-        .speed_mode = s_mode,
-        .channel    = channel,
-        .intr_type  = LEDC_INTR_DISABLE,
-        .timer_sel  = s_timer,
-        .duty       = 0,
-        .hpoint     = 0,
-    };
-    ESP_ERROR_CHECK(ledc_channel_config(&ch_conf));
+    // LED desativado: a configuracao dos pinos como saida LEDC esta comentada.
+    // ledc_channel_config_t ch_conf = {
+    //     .gpio_num   = gpio,
+    //     .speed_mode = s_mode,
+    //     .channel    = channel,
+    //     .intr_type  = LEDC_INTR_DISABLE,
+    //     .timer_sel  = s_timer,
+    //     .duty       = 0,
+    //     .hpoint     = 0,
+    // };
+    // ESP_ERROR_CHECK(ledc_channel_config(&ch_conf));
+    (void)gpio;
+    (void)channel;
 }
 
-static inline uint32_t duty_from_8bit(uint8_t value)
-{
-    // Common-anode: 0 = ON (max duty), 255 = OFF (min duty)
-    return 255 - value;
-}
+// static inline uint32_t duty_from_8bit(uint8_t value)
+// {
+//     // Common-anode: 0 = ON (max duty), 255 = OFF (min duty)
+//     return 255 - value;
+// }
 
 static void set_pwm_direct(uint8_t r, uint8_t g, uint8_t b)
 {
-    ledc_set_duty(s_mode, s_ch_r, duty_from_8bit(r));
-    ledc_set_duty(s_mode, s_ch_g, duty_from_8bit(g));
-    ledc_set_duty(s_mode, s_ch_b, duty_from_8bit(b));
-    ledc_update_duty(s_mode, s_ch_r);
-    ledc_update_duty(s_mode, s_ch_g);
-    ledc_update_duty(s_mode, s_ch_b);
+    // LED desativado: as escritas nos canais PWM estao comentadas.
+    // ledc_set_duty(s_mode, s_ch_r, duty_from_8bit(r));
+    // ledc_set_duty(s_mode, s_ch_g, duty_from_8bit(g));
+    // ledc_set_duty(s_mode, s_ch_b, duty_from_8bit(b));
+    // ledc_update_duty(s_mode, s_ch_r);
+    // ledc_update_duty(s_mode, s_ch_g);
+    // ledc_update_duty(s_mode, s_ch_b);
+    (void)r;
+    (void)g;
+    (void)b;
 }
 
 // Connection waiting animation: slow pink pulse
