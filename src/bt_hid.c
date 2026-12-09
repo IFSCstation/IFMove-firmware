@@ -4,6 +4,7 @@
 
 #include "config.h"
 #include "hid_descriptor.h"
+#include "inputs.h"
 #include "rgb_led.h"
 
 #include "nvs_flash.h"
@@ -23,6 +24,15 @@ static void handle_output_report(uint8_t report_id, const uint8_t *data, uint16_
 
 static void handle_output_report(uint8_t report_id, const uint8_t *data, uint16_t len)
 {
+#if ENABLE_HID_BUTTON_CONFIG
+    // O LED esta desligado, entao o output report 2 e usado para configurar o
+    // mapa GPIO -> botao (ver config.h e tools/ifmove_map_gui.py).
+    if (report_id == HID_BUTTON_CONFIG_REPORT_ID && data && len >= 3) {
+        inputs_handle_config_report(data, len);
+        return;
+    }
+#endif
+
     if (report_id == 2 && len >= 3 && data) {
         uint8_t r = data[0];
         uint8_t g = data[1];

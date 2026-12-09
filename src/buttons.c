@@ -19,6 +19,17 @@ void buttons_init(const button_cfg_t *cfg, size_t count)
         };
         ESP_ERROR_CHECK(gpio_config(&io));
 
+        // O campo .pull da tabela tem prioridade (permite pull-down/flutuante).
+        gpio_pull_mode_t pull = cfg[i].active_low ? GPIO_PULLUP_ONLY
+                                                  : GPIO_PULLDOWN_ONLY;
+        switch (cfg[i].pull) {
+        case BTN_PULL_UP:       pull = GPIO_PULLUP_ONLY;   break;
+        case BTN_PULL_DOWN:     pull = GPIO_PULLDOWN_ONLY; break;
+        case BTN_PULL_FLOATING: pull = GPIO_FLOATING;      break;
+        default: break;
+        }
+        ESP_ERROR_CHECK(gpio_set_pull_mode(cfg[i].gpio, pull));
+
         if (cfg[i].gpio >= 34 && cfg[i].gpio <= 39) {
             ESP_LOGW(TAG, "GPIO%d nao tem pull interno: use resistor externo", cfg[i].gpio);
         }
@@ -37,4 +48,62 @@ void buttons_poll(const button_cfg_t *cfg, size_t count, gamepad_report_t *r)
             gp_set_button(r, cfg[i].button, true);
         }
     }
+}
+
+int buttons_find_index(const button_cfg_t *cfg, size_t count, int gpio)
+{
+    for (size_t i = 0; i < count; i++) {
+        if ((int)cfg[i].gpio == gpio) {
+            return (int)i;
+        }
+    }
+    return -1;
+}
+
+bool buttons_set_output(button_cfg_t *cfg, size_t count, int gpio, int output)
+{
+    if (output < 1 || output > GP_BUTTON_COUNT) {
+        return false;
+    }
+    const int idx = buttons_find_index(cfg, count, gpio);
+    if (idx < 0) {
+        return false;
+    }
+    cfg[idx].button = (uint8_t)output;
+    return true;
+}
+
+bool buttons_set_pull(button_cfg_t *cfg, size_t count, int gpio, int mode)
+{
+    const int idx = buttons_find_index(cfg, count, gpio);
+    if (idx < 0) {
+        return false;
+    }
+
+    gpio_pull_mode_t pull;
+    switch (mode) {
+    case BTN_PULL_UP:
+        pull = GPIO_PULLUP_ONLY;
+        cfg[idx].active_low = true;
+        break;
+    case BTN_PULL_DOWN:
+        pull = GPIO_PULLDOWN_ONLY;
+        cfg[idx].active_low = false;
+        break;
+    case BTN_PULL_FLOATING:
+        pull = GPIO_FLOATING;
+        break;
+    default:
+        return false;
+    }
+
+    if (gpio_set_pull_mode(cfg[idx].gpio, pull) != ESP_OK) {
+        return false;
+    }
+    cfg[idx].pull = (uint8_t)mode;
+
+    if (cfg[idx].gpio >= 34 && cfg[idx].gpio <= 39) {
+        ESP_LOGW(TAG, "GPIO%d nao tem pull interno: use resistor externo", cfg[idx].gpio);
+    }
+    return true;
 }

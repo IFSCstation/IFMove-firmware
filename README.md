@@ -55,3 +55,62 @@ ele fica verde (ou vermelho em caso de falha).
 - A atualizacao roda em uma task propria; os relatorios HID sao pausados
   enquanto ela esta ativa.
 - O log do servidor SPP aparece no monitor serial (`pio device monitor`).
+
+## Mapear botoes pela GUI (HID)
+
+O LED RGB esta desligado, entao o output report 2 do HID (antes R/G/B) e
+reutilizado como canal de configuracao. O PC envia:
+
+```text
+[report_id=2, comando, arg1, arg2]
+```
+
+e o dispositivo ajusta o mapa GPIO -> botao em tempo de execucao. Os comandos
+estao em `src/config.h` (`BTN_CFG_CMD_*`).
+
+### Permissao no hidraw (uma vez)
+
+O IFMove precisa estar conectado como HID. Instale a regra udev:
+
+```bash
+sudo cp tools/99-ifmove-hidraw.rules /etc/udev/rules.d/
+sudo udevadm control --reload-rules
+sudo udevadm trigger
+# reconecte o IFMove
+```
+
+Sem a regra, a GUI pede para rodar com `sudo` ou instalar a regra.
+
+### Abrir a GUI
+
+```bash
+python3 tools/ifmove_map_gui.py
+# escolhendo o no e a ordem dos pinos
+python3 tools/ifmove_map_gui.py --path /dev/hidraw1 --pins 14,25,27,26
+```
+
+A GUI lista os pinos, o botao de saida e o pull de cada um. Pressione um botao
+fisico para ver qual pino acende; mude a saida e observe o controle no host.
+
+O pull interno pode ser trocado em tempo de execucao (`gpio_set_pull_mode`):
+
+- **Pull-up (ativo baixo)**: botao liga o pino ao GND.
+- **Pull-down (ativo alto)**: botao liga o pino ao 3V3.
+- **Flutuante**: usa resistor externo.
+
+O pull e a polaridade sao ajustados juntos (pull-up => `active_low`, pull-down =>
+`active_high`). Pinos 34-39 nao tem pull interno.
+
+- **Aplicar todos**: envia o mapa e os pulls atuais.
+- **Salvar no dispositivo**: grava o mapa no NVS (vale apos reboot).
+- **Restaurar padrao**: volta ao mapa padrao e grava.
+- **Exportar C**: gera o trecho `s_buttons[]` para colar em `src/inputs.c`.
+
+### Sem GUI (scripts/CI)
+
+```bash
+python3 tools/ifmove_map_gui.py --list
+python3 tools/ifmove_map_gui.py --set 14=1,25=2,27=3,26=4 --save
+python3 tools/ifmove_map_gui.py --set 14=1,25=2,27=3,26=4 --pull 14=0,25=0,27=0,26=0 --save
+python3 tools/ifmove_map_gui.py --reset --save
+```

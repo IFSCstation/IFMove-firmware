@@ -1,6 +1,11 @@
-# udev rule for IFMove hidraw access without sudo
-# Install: sudo cp 99-ifmove-hidraw.rules /etc/udev/rules.d/
-# Then: sudo udevadm control --reload && sudo udevadm trigger
+# IFMove gamepad (Bluetooth HID): libera o /dev/hidrawX para o usuario.
+# Necessario para tools/ifmove_map_gui.py enviar output reports (mapa de botoes).
+#
+# Instalar:
+#   sudo cp tools/99-ifmove-hidraw.rules /etc/udev/rules.d/
+#   sudo udevadm control --reload-rules
+#   sudo udevadm trigger
+#   # reconecte o IFMove
 
-SUBSYSTEM=="hidraw", ATTRS{name}=="IFMove", MODE="0666", GROUP="plugdev"
-SUBSYSTEM=="hidraw", ATTRS{manufacturer}=="AuraFarmers", MODE="0666", GROUP="plugdev"
+SUBSYSTEM=="hidraw", ATTRS{name}=="IFMove", MODE="0666"
+SUBSYSTEM=="hidraw", ATTRS{manufacturer}=="AuraFarmers", MODE="0666"

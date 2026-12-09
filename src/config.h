@@ -26,6 +26,25 @@
 #define ENABLE_RGB_LED 0
 
 // ---------------------------------------------------------------------------
+// Configuracao dos botoes pelo HID (reutiliza o output report do LED)
+// ---------------------------------------------------------------------------
+// Com o LED desligado, o output report 2 (antes R/G/B) vira um canal de
+// configuracao do mapa GPIO -> botao. O PC envia via hidraw:
+//
+//   [report_id=2, comando, arg1, arg2]
+//
+// A GUI em tools/ifmove_map_gui.py usa esses comandos. Se um dia o LED for
+// reativado, mude HID_BUTTON_CONFIG_REPORT_ID para outro report ID.
+#define ENABLE_HID_BUTTON_CONFIG   1
+#define HID_BUTTON_CONFIG_REPORT_ID 2
+
+#define BTN_CFG_CMD_SET_GPIO   0x01  // arg1 = GPIO, arg2 = botao (1..15)
+#define BTN_CFG_CMD_SAVE       0x02  // grava o mapa atual no NVS
+#define BTN_CFG_CMD_RESET      0x03  // volta ao mapa padrao do firmware
+#define BTN_CFG_CMD_SET_INDEX  0x04  // arg1 = indice da tabela, arg2 = botao
+#define BTN_CFG_CMD_SET_PULL   0x05  // arg1 = GPIO, arg2 = 0 up / 1 down / 2 flutua
+
+// ---------------------------------------------------------------------------
 // LED durante atualizacao de firmware (OTA)
 // ---------------------------------------------------------------------------
 // Animacao de arco-iris enquanto o firmware e recebido: o matiz (0-255) avanca

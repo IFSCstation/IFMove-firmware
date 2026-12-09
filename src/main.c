@@ -64,7 +64,8 @@ void app_main(void)
 #endif
 
     inputs_init();      // antes do BT: calibra os analogicos em repouso
-    bt_hid_init();
+    bt_hid_init();      // inicializa o NVS e o Bluetooth
+    inputs_load_mapping(); // aplica o mapa salvo (depois do nvs_flash_init)
     bt_ota_init();      // servidor SPP de atualizacao (Bluedroid ja iniciado)
 
 #ifdef CONFIG_BOOTLOADER_APP_ROLLBACK_ENABLE
